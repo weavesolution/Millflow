@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Weighbridge · Millflow</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#1f4d3a">
+<link rel="icon" href="images/icon-192.png">
+<link rel="apple-touch-icon" href="images/icon-192.png">
+<script src="core.js"></script>
+</head>
+<body>
+<main>
+  <div class="card">
+    <div class="grid">
+      <div><label>Bill no. (auto)</label><input id="bill" readonly></div>
+      <div><label for="voucher">Weighbridge voucher no.</label><input id="voucher" enterkeyhint="next"></div>
+    </div>
+    <div class="now">🕒 <span id="clock"></span> · auto</div>
+    <label for="party">Party name</label>
+    <input id="party" list="dlP" enterkeyhint="next">
+    <div class="grid">
+      <div><label for="vehicle">Vehicle number</label><input id="vehicle" list="dlV" autocapitalize="characters" placeholder="CG04 AB 1234" enterkeyhint="next"></div>
+      <div><label for="driver">Driver name</label><input id="driver" list="dlD" enterkeyhint="next"></div>
+    </div>
+    <div class="grid">
+      <div><label for="gene">Gene type</label><select id="gene"></select></div>
+      <div><label for="bags">No. of bags</label><input id="bags" type="number" inputmode="numeric" min="0" enterkeyhint="next"></div>
+    </div>
+    <div class="grid">
+      <div><label for="from">Coming from</label><input id="from" list="dlL" enterkeyhint="next"></div>
+      <div><label for="to">Going to</label><input id="to" list="dlL" enterkeyhint="next"></div>
+    </div>
+    <div class="grid">
+      <div><label for="gross">Gross weight (kg)</label><input id="gross" type="number" inputmode="decimal" min="0" enterkeyhint="next"></div>
+      <div><label for="tare">Tare weight (kg)</label><input id="tare" type="number" inputmode="decimal" min="0" enterkeyhint="done"></div>
+    </div>
+    <div class="big"><span>Net weight</span><span><b id="net">0</b> kg</span></div>
+    <button class="btn" id="save">Save weighment</button>
+  </div>
+  <div class="card">
+    <h2>Today <span class="m" id="cnt"></span></h2>
+    <div class="list" id="list"></div>
+  </div>
+</main>
+<script>
+const S = MF.init('weigh', render);
+if (S) {
+  const $ = MF.$, esc = MF.esc;
+  MF.clock($('#clock'));
+  $('#vehicle').addEventListener('blur', e => e.target.value = MF.vno(e.target.value));
+  const net = () => MF.num($('#gross').value) - MF.num($('#tare').value);
+  const showNet = () => { const n = net(); $('#net').textContent = MF.fmtN(n, 2); $('#net').style.color = n < 0 ? 'var(--red)' : ''; };
+  $('#gross').oninput = $('#tare').oninput = showNet;
+  const nextBill = () => MF.rows('weigh').reduce((m, r) => Math.max(m, MF.num(r.billNo)), 1000) + 1;
+
+  function render() {
+    $('#bill').value = nextBill();
+    MF.geneOptions($('#gene'));
+    MF.fill('dlP', MF.uniq('weigh', 'party', MF.masters().parties));
+    MF.fill('dlV', MF.uniq('weigh', 'vehicle', MF.uniq('gate', 'vehicle')));
+    MF.fill('dlD', MF.uniq('weigh', 'driver', MF.uniq('gate', 'driver')));
+    MF.fill('dlL', MF.uniq('weigh', 'from', MF.uniq('weigh', 'to', MF.masters().places)));
+    const today = MF.dayKey(Date.now()), rows = MF.rows('weigh').filter(r => MF.dayKey(r.ts) === today);
+    const tot = rows.reduce((s, r) => s + MF.num(r.net), 0);
+    $('#cnt').textContent = rows.length + ' slips · ' + MF.fmtN(tot / 1000, 2) + ' t net';
+    $('#list').innerHTML = rows.length ? rows.map(r =>
+      '<div class="it"><div><b>#' + esc(r.billNo) + ' · ' + esc(r.vehicle) + '</b><div class="m">' + esc(r.party) + ' · ' + esc(r.gene) + ' · ' + MF.fmtN(r.bags) + ' bags</div><div class="m">' + esc(r.from) + ' → ' + esc(r.to) + (r.voucher ? ' · V ' + esc(r.voucher) : '') + '</div></div>' +
+      '<div class="r"><b>' + MF.fmtN(r.net) + ' kg</b><div class="m">G ' + MF.fmtN(r.gross) + ' · T ' + MF.fmtN(r.tare) + '</div><div class="m">' + MF.fmtT(r.ts) + '</div></div></div>').join('')
+      : '<div class="empty">No weighments today</div>';
+  }
+  render();
+
+  $('#save').onclick = () => {
+    const v = id => $('#' + id).value.trim();
+    const row = { billNo: nextBill(), party: v('party'), gene: v('gene'), bags: MF.num(v('bags')), gross: MF.num(v('gross')), tare: MF.num(v('tare')), net: +net().toFixed(2),
+      vehicle: MF.vno(v('vehicle')), driver: v('driver'), from: v('from'), to: v('to'), voucher: v('voucher') };
+    if (!row.party) return MF.toast('Enter party name');
+    if (!row.vehicle) return MF.toast('Enter vehicle number');
+    if (!row.gene) return MF.toast('Select gene type');
+    if (!row.gross || !row.tare) return MF.toast('Enter gross and tare weight');
+    if (row.net <= 0) return MF.toast('Gross must be more than tare');
+    MF.add('weigh', row);
+    MF.toast('Bill #' + row.billNo + ' saved · Net ' + MF.fmtN(row.net) + ' kg');
+    ['voucher', 'party', 'vehicle', 'driver', 'bags', 'from', 'to', 'gross', 'tare'].forEach(id => $('#' + id).value = '');
+    showNet(); window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+}
+</script>
+</body>
+</html>

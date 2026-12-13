@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Gate Entry · Millflow</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#1f4d3a">
+<link rel="icon" href="images/icon-192.png">
+<link rel="apple-touch-icon" href="images/icon-192.png">
+<script src="core.js"></script>
+</head>
+<body>
+<main>
+  <div class="card">
+    <div class="seg" id="type"><button data-v="Aavak" class="on">Aavak · In</button><button data-v="Jaavak">Jaavak · Out</button></div>
+    <div id="insideBox" hidden><label>Vehicles inside — tap to fill</label><div class="chips" id="inside"></div></div>
+    <label for="vehicle">Vehicle number</label>
+    <input id="vehicle" list="dlV" autocapitalize="characters" placeholder="CG04 AB 1234" enterkeyhint="next">
+    <label for="party">Party name</label>
+    <input id="party" list="dlP" enterkeyhint="next">
+    <label for="driver">Driver name</label>
+    <input id="driver" list="dlD" enterkeyhint="next">
+    <div class="grid">
+      <div><label for="gene">Gene type</label><select id="gene"></select></div>
+      <div><label for="bags">Quantity (bags)</label><input id="bags" type="number" inputmode="numeric" min="0" placeholder="0" enterkeyhint="done"></div>
+    </div>
+    <div class="now">🕒 <span id="clock"></span> · auto</div>
+    <button class="btn" id="save">Save entry</button>
+  </div>
+  <div class="card">
+    <h2>Today <span class="m" id="cnt"></span></h2>
+    <div class="list" id="list"></div>
+  </div>
+</main>
+<script>
+const S = MF.init('gate', render);
+if (S) {
+  const $ = MF.$, esc = MF.esc;
+  const type = MF.seg($('#type'), () => { $('#save').textContent = 'Save ' + type.get(); render(); });
+  MF.clock($('#clock'));
+  $('#vehicle').addEventListener('blur', e => e.target.value = MF.vno(e.target.value));
+
+  function render() {
+    MF.geneOptions($('#gene'));
+    MF.fill('dlV', MF.uniq('gate', 'vehicle'));
+    MF.fill('dlP', MF.uniq('gate', 'party', MF.masters().parties));
+    MF.fill('dlD', MF.uniq('gate', 'driver'));
+    const ins = MF.inside();
+    $('#insideBox').hidden = type.get() !== 'Jaavak' || !ins.length;
+    $('#inside').innerHTML = ins.map((r, i) => '<button class="chip go" data-i="' + i + '">' + esc(r.vehicle) + ' <span class="m">' + MF.fmtT(r.ts) + '</span></button>').join('');
+    $('#inside').querySelectorAll('button').forEach(b => b.onclick = () => {
+      const r = ins[b.dataset.i];
+      $('#vehicle').value = r.vehicle; $('#party').value = r.party; $('#driver').value = r.driver; $('#gene').value = r.gene; $('#bags').focus();
+    });
+    const today = MF.dayKey(Date.now()), rows = MF.rows('gate').filter(r => MF.dayKey(r.ts) === today);
+    const a = rows.filter(r => r.type === 'Aavak').length;
+    $('#cnt').textContent = a + ' in · ' + (rows.length - a) + ' out · ' + ins.length + ' inside';
+    $('#list').innerHTML = rows.length ? rows.map(r =>
+      '<div class="it"><div><b>' + esc(r.vehicle) + '</b><div class="m">' + esc(r.party) + (r.driver ? ' · ' + esc(r.driver) : '') + '</div><div class="m">' + esc(r.gene) + ' · ' + MF.fmtN(r.bags) + ' bags</div></div>' +
+      '<div class="r"><span class="tag ' + (r.type === 'Jaavak' ? 'out' : '') + '">' + r.type + '</span><div class="m" style="margin-top:6px">' + MF.fmtT(r.ts) + '</div></div></div>').join('')
+      : '<div class="empty">No entries today</div>';
+  }
+  render();
+
+  $('#save').onclick = () => {
+    const row = { type: type.get(), vehicle: MF.vno($('#vehicle').value), party: $('#party').value.trim(), driver: $('#driver').value.trim(), gene: $('#gene').value, bags: MF.num($('#bags').value) };
+    if (!row.vehicle) return MF.toast('Enter vehicle number');
+    if (!row.party) return MF.toast('Enter party name');
+    if (!row.gene) return MF.toast('Select gene type');
+    MF.add('gate', row);
+    MF.toast(row.type + ' saved · ' + row.vehicle);
+    ['vehicle', 'party', 'driver', 'bags'].forEach(id => $('#' + id).value = '');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+}
+</script>
+</body>
+</html>

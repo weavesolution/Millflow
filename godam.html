@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Godam Register · Millflow</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#1f4d3a">
+<link rel="icon" href="images/icon-192.png">
+<link rel="apple-touch-icon" href="images/icon-192.png">
+<script src="core.js"></script>
+</head>
+<body>
+<main>
+  <div class="card">
+    <h2>Stock in godam <span class="m">WIP = sent for consumption</span></h2>
+    <div class="tbl" style="max-height:none"><table><thead><tr><th>Gene</th><th class="n">Bags</th><th class="n">Qtl</th><th class="n">WIP qtl</th></tr></thead><tbody id="stock"></tbody></table></div>
+  </div>
+  <div class="card">
+    <div class="seg" id="dir"><button data-v="In" class="on">Inward</button><button data-v="Out">Outward</button></div>
+    <div id="outBox" hidden style="margin-top:10px"><div class="seg alt sm" id="outType"><button data-v="Sale" class="on">Sale to party</button><button data-v="Consumption">Consumption (WIP)</button></div></div>
+    <div id="vpBox">
+      <div class="grid">
+        <div><label for="vehicle">Vehicle number</label><input id="vehicle" list="dlV" autocapitalize="characters" placeholder="CG04 AB 1234" enterkeyhint="next"></div>
+        <div><label for="party">Party name</label><input id="party" list="dlP" enterkeyhint="next"></div>
+      </div>
+    </div>
+    <label for="gene">Gene type</label><select id="gene"></select>
+    <div class="grid">
+      <div><label for="bags">Quantity (bags)</label><input id="bags" type="number" inputmode="numeric" min="0" enterkeyhint="next"></div>
+      <div><label for="weight">Weight (qtl)</label><input id="weight" type="number" inputmode="decimal" min="0" step="0.01" enterkeyhint="next"></div>
+    </div>
+    <label for="remarks">Remarks (godam / stack)</label><input id="remarks" enterkeyhint="done">
+    <div class="now">🕒 <span id="clock"></span> · auto</div>
+    <button class="btn" id="save">Save inward</button>
+  </div>
+  <div class="card">
+    <h2>Today <span class="m" id="cnt"></span></h2>
+    <div class="list" id="list"></div>
+  </div>
+</main>
+<script>
+const S = MF.init('godam', render);
+if (S) {
+  const $ = MF.$, esc = MF.esc;
+  const label = () => dir.get() === 'In' ? 'Save inward' : outType.get() === 'Sale' ? 'Save sale' : 'Send to consumption';
+  const mode = () => { $('#outBox').hidden = dir.get() !== 'Out'; $('#vpBox').hidden = dir.get() === 'Out' && outType.get() === 'Consumption'; $('#save').textContent = label(); };
+  const dir = MF.seg($('#dir'), mode), outType = MF.seg($('#outType'), mode);
+  MF.clock($('#clock'));
+  $('#vehicle').addEventListener('blur', e => e.target.value = MF.vno(e.target.value));
+
+  function render() {
+    MF.geneOptions($('#gene'));
+    MF.fill('dlV', MF.uniq('godam', 'vehicle', MF.uniq('gate', 'vehicle')));
+    MF.fill('dlP', MF.uniq('godam', 'party', MF.masters().parties));
+    const st = MF.stock();
+    $('#stock').innerHTML = Object.keys(st).map(g => { const x = st[g];
+      return '<tr><td>' + esc(g) + '</td><td class="n">' + MF.fmtN(x.stB) + '</td><td class="n">' + MF.fmtN(x.stQ, 2) + '</td><td class="n">' + MF.fmtN(x.conQ, 2) + '</td></tr>'; }).join('');
+    const today = MF.dayKey(Date.now()), rows = MF.rows('godam').filter(r => MF.dayKey(r.ts) === today);
+    $('#cnt').textContent = rows.length + ' entries';
+    $('#list').innerHTML = rows.length ? rows.map(r => {
+      const t = r.dir === 'In' ? ['Inward', ''] : r.outType === 'Sale' ? ['Sale', 'out'] : ['To WIP', 'wip'];
+      return '<div class="it"><div><b>' + esc(r.gene) + '</b><div class="m">' + (r.vehicle ? esc(r.vehicle) + ' · ' : '') + esc(r.party || '') + '</div>' + (r.remarks ? '<div class="m">' + esc(r.remarks) + '</div>' : '') + '</div>' +
+        '<div class="r"><span class="tag ' + t[1] + '">' + t[0] + '</span><div class="m" style="margin-top:6px">' + MF.fmtN(r.bags) + ' bags · ' + MF.fmtN(r.weight, 2) + ' q</div><div class="m">' + MF.fmtT(r.ts) + '</div></div></div>';
+    }).join('') : '<div class="empty">No entries today</div>';
+  }
+  render(); mode();
+
+  $('#save').onclick = () => {
+    const cons = dir.get() === 'Out' && outType.get() === 'Consumption';
+    const row = { dir: dir.get(), outType: dir.get() === 'Out' ? outType.get() : '', vehicle: cons ? '' : MF.vno($('#vehicle').value), party: cons ? '' : $('#party').value.trim(),
+      gene: $('#gene').value, bags: MF.num($('#bags').value), weight: MF.num($('#weight').value), remarks: $('#remarks').value.trim() };
+    if (!cons && !row.party) return MF.toast('Enter party name');
+    if (!row.gene) return MF.toast('Select gene type');
+    if (!row.bags && !row.weight) return MF.toast('Enter bags or weight');
+    if (row.dir === 'Out') { const x = MF.stock()[row.gene]; if (x && (row.bags > x.stB || row.weight > x.stQ + 0.001) && !confirm('This is more than the stock in godam. Save anyway?')) return; }
+    MF.add('godam', row);
+    MF.toast(row.dir === 'In' ? 'Inward saved' : cons ? 'Sent to consumption (WIP)' : 'Sale saved');
+    ['vehicle', 'party', 'bags', 'weight', 'remarks'].forEach(id => $('#' + id).value = '');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+}
+</script>
+</body>
+</html>

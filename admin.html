@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Admin · Millflow</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#1f4d3a">
+<link rel="icon" href="images/icon-192.png">
+<link rel="apple-touch-icon" href="images/icon-192.png">
+<script src="core.js"></script>
+<style>main{max-width:1000px}.links{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.links a{text-align:center;text-decoration:none;margin:0;padding:11px 4px;font-size:14px}</style>
+</head>
+<body>
+<main>
+  <div class="seg sm" id="tabs" style="margin-bottom:14px"><button data-v="dash" class="on">Dashboard</button><button data-v="rec">Records</button><button data-v="mas">Masters</button><button data-v="usr">Users</button></div>
+
+  <section data-tab="dash">
+    <div class="card"><h2>Day summary <input type="date" id="dDate" style="width:auto;padding:8px 10px;font-size:14px"></h2><div class="tiles" id="tiles" style="margin-top:10px"></div></div>
+    <div class="card"><h2>Current godam stock <span class="m">WIP = sent for consumption</span></h2>
+      <div class="tbl" style="max-height:none"><table><thead><tr><th>Gene</th><th class="n">Inward q</th><th class="n">Sold q</th><th class="n">WIP q</th><th class="n">Stock bags</th><th class="n">Stock q</th></tr></thead><tbody id="stock"></tbody></table></div></div>
+    <div class="card"><h2>Vehicles inside now <span class="m" id="insN"></span></h2><div class="list" id="ins"></div></div>
+    <div class="card"><h2>Make an entry</h2><div class="links"><a class="btn ghost" href="gate.html">Gate</a><a class="btn ghost" href="weighbridge.html">Weighbridge</a><a class="btn ghost" href="godam.html">Godam</a></div></div>
+  </section>
+
+  <section data-tab="rec" hidden>
+    <div class="card">
+      <div class="seg alt sm" id="reg"><button data-v="gate" class="on">Gate</button><button data-v="weigh">Weighbridge</button><button data-v="godam">Godam</button></div>
+      <div class="grid3">
+        <div><label for="rFrom">From</label><input type="date" id="rFrom"></div>
+        <div><label for="rTo">To</label><input type="date" id="rTo"></div>
+        <div><label for="rQ">Search</label><input id="rQ" placeholder="Vehicle, party…"></div>
+      </div>
+      <div class="row" style="margin-top:12px;justify-content:space-between"><span class="m" id="rCnt"></span><button class="btn sm" id="csv">Export to Excel (CSV)</button></div>
+      <div class="tbl"><table id="rTbl"></table></div>
+    </div>
+  </section>
+
+  <section data-tab="mas" hidden><div id="masters"></div></section>
+
+  <section data-tab="usr" hidden>
+    <div class="card"><h2>Users</h2><div class="list" id="ulist"></div></div>
+    <div class="card"><h2 id="uTitle">Add new user</h2>
+      <div class="grid">
+        <div><label for="uName">Name</label><input id="uName"></div>
+        <div><label for="uRole">Role / app</label><select id="uRole"><option value="gate">Gate Entry</option><option value="weigh">Weighbridge</option><option value="godam">Godam Register</option><option value="admin">Admin</option></select></div>
+        <div><label for="uId">Username</label><input id="uId" autocapitalize="none"></div>
+        <div><label for="uPw">Password</label><input id="uPw" placeholder=""></div>
+      </div>
+      <button class="btn" id="uSave">Add user</button>
+      <button class="btn ghost" id="uCancel" hidden>Cancel edit</button>
+    </div>
+    <button class="btn red" id="reset" hidden>Reset demo data</button>
+  </section>
+</main>
+<script>
+const S = MF.init('admin', () => renderAll());
+if (S) {
+  const $ = MF.$, esc = MF.esc, fmtN = MF.fmtN, num = MF.num;
+  const today = MF.dayKey(Date.now());
+  const tabs = MF.seg($('#tabs'), v => { document.querySelectorAll('[data-tab]').forEach(e => e.hidden = e.dataset.tab !== v); window.scrollTo(0, 0); });
+
+  /* ----- dashboard ----- */
+  $('#dDate').value = today; $('#dDate').onchange = renderDash;
+  function renderDash() {
+    const day = $('#dDate').value, on = k => MF.rows(k).filter(r => MF.dayKey(r.ts) === day);
+    const g = on('gate'), w = on('weigh'), o = on('godam'), q = a => a.reduce((s, r) => s + num(r.weight), 0);
+    const aav = g.filter(r => r.type === 'Aavak').length;
+    const tiles = [
+      [aav, 'Aavak (in)'], [g.length - aav, 'Jaavak (out)'], [w.length, 'Weighbridge slips'], [fmtN(w.reduce((s, r) => s + num(r.net), 0) / 1000, 2) + ' t', 'Net weight'],
+      [fmtN(q(o.filter(r => r.dir === 'In')), 1), 'Godam inward (q)'], [fmtN(q(o.filter(r => r.outType === 'Sale')), 1), 'Sold (q)'],
+      [fmtN(q(o.filter(r => r.outType === 'Consumption')), 1), 'To WIP (q)'], [MF.inside().length, 'Vehicles inside now']];
+    $('#tiles').innerHTML = tiles.map(t => '<div class="tile"><b>' + t[0] + '</b><span>' + t[1] + '</span></div>').join('');
+    const st = MF.stock();
+    $('#stock').innerHTML = Object.keys(st).map(k => { const x = st[k];
+      return '<tr><td>' + esc(k) + '</td><td class="n">' + fmtN(x.inQ, 1) + '</td><td class="n">' + fmtN(x.saleQ, 1) + '</td><td class="n">' + fmtN(x.conQ, 1) + '</td><td class="n">' + fmtN(x.stB) + '</td><td class="n"><b>' + fmtN(x.stQ, 1) + '</b></td></tr>'; }).join('');
+    const ins = MF.inside();
+    $('#insN').textContent = ins.length;
+    $('#ins').innerHTML = ins.length ? ins.map(r => '<div class="it"><div><b>' + esc(r.vehicle) + '</b><div class="m">' + esc(r.party) + ' · ' + esc(r.driver) + '</div></div><div class="r m">since ' + MF.fmtDT(r.ts) + '</div></div>').join('') : '<div class="empty">No vehicle inside</div>';
+  }
+
+  /* ----- records ----- */
+  const COLS = {
+    gate: [['ts', 'Date & time', 'dt'], ['type', 'Aavak/Jaavak'], ['vehicle', 'Vehicle'], ['party', 'Party'], ['driver', 'Driver'], ['gene', 'Gene'], ['bags', 'Bags', 'n'], ['by', 'By']],
+    weigh: [['billNo', 'Bill no.'], ['ts', 'Date & time', 'dt'], ['party', 'Party'], ['gene', 'Gene'], ['bags', 'Bags', 'n'], ['gross', 'Gross kg', 'n'], ['tare', 'Tare kg', 'n'], ['net', 'Net kg', 'n'], ['vehicle', 'Vehicle'], ['driver', 'Driver'], ['from', 'From'], ['to', 'To'], ['voucher', 'WB voucher'], ['by', 'By']],
+    godam: [['ts', 'Date & time', 'dt'], ['dir', 'In/Out'], ['outType', 'Out to'], ['vehicle', 'Vehicle'], ['party', 'Party'], ['gene', 'Gene'], ['bags', 'Bags', 'n'], ['weight', 'Weight q', 'n'], ['remarks', 'Remarks'], ['by', 'By']]
+  };
+  const d7 = new Date(); d7.setDate(d7.getDate() - 6);
+  $('#rFrom').value = MF.dayKey(d7); $('#rTo').value = today;
+  const reg = MF.seg($('#reg'), renderRec);
+  ['rFrom', 'rTo'].forEach(id => $('#' + id).onchange = renderRec); $('#rQ').oninput = renderRec;
+  function filtered() {
+    const f = $('#rFrom').value || '0000', t = $('#rTo').value || '9999', q = $('#rQ').value.trim().toLowerCase();
+    return MF.rows(reg.get()).filter(r => { const d = MF.dayKey(r.ts); return d >= f && d <= t && (!q || Object.values(r).join(' ').toLowerCase().includes(q)); });
+  }
+  const cell = (r, c) => c[2] === 'dt' ? MF.fmtDT(r[c[0]]) : r[c[0]] == null ? '' : r[c[0]];
+  function renderRec() {
+    const cols = COLS[reg.get()], rows = filtered();
+    $('#rCnt').textContent = rows.length + ' records';
+    const tot = c => c[2] === 'n' ? fmtN(rows.reduce((s, r) => s + num(r[c[0]]), 0), c[0] === 'weight' ? 2 : 0) : '';
+    $('#rTbl').innerHTML = '<thead><tr>' + cols.map(c => '<th class="' + (c[2] === 'n' ? 'n' : '') + '">' + c[1] + '</th>').join('') + '<th></th></tr></thead><tbody>' +
+      (rows.length ? rows.map(r => '<tr>' + cols.map(c => '<td class="' + (c[2] === 'n' ? 'n' : '') + '">' + esc(c[2] === 'n' ? fmtN(r[c[0]], c[0] === 'weight' ? 2 : 0) : cell(r, c)) + '</td>').join('') +
+        '<td><button class="del" data-id="' + esc(r.id) + '" title="Delete">🗑</button></td></tr>').join('') : '<tr><td colspan="' + (cols.length + 1) + '" class="empty">No records</td></tr>') +
+      '</tbody><tfoot><tr>' + cols.map((c, i) => '<td class="n">' + (i === 0 ? 'Total' : tot(c)) + '</td>').join('') + '<td></td></tr></tfoot>';
+    $('#rTbl').querySelectorAll('.del').forEach(b => b.onclick = () => { if (confirm('Delete this record? This cannot be undone.')) { MF.del(reg.get(), b.dataset.id); MF.toast('Deleted'); } });
+  }
+  $('#csv').onclick = () => {
+    const cols = COLS[reg.get()], rows = filtered();
+    const q = v => '"' + String(v).replace(/"/g, '""') + '"';
+    const csv = '﻿' + [cols.map(c => q(c[1])).join(','), ...rows.map(r => cols.map(c => q(cell(r, c))).join(','))].join('\r\n');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+    a.download = 'Millflow_' + reg.get() + '_' + $('#rFrom').value + '_to_' + $('#rTo').value + '.csv';
+    a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  };
+
+  /* ----- masters ----- */
+  const MS = [['genes', 'Gene types', 'e.g. Dhan (Paddy)'], ['parties', 'Parties', 'Party name'], ['places', 'Places', 'Town / village']];
+  function renderMasters() {
+    const m = MF.masters();
+    $('#masters').innerHTML = MS.map(([k, t, ph]) => '<div class="card"><h2>' + t + ' <span class="m">' + m[k].length + '</span></h2>' +
+      '<div class="row"><input id="add_' + k + '" placeholder="' + ph + '"><button class="btn sm" data-add="' + k + '">Add</button></div>' +
+      '<div class="chips">' + m[k].map((v, i) => '<button class="chip" data-k="' + k + '" data-i="' + i + '">' + esc(v) + ' <x>✕</x></button>').join('') + '</div></div>').join('');
+    $('#masters').querySelectorAll('[data-add]').forEach(b => {
+      const k = b.dataset.add, inp = $('#add_' + k);
+      const go = () => { const v = inp.value.trim(); if (!v) return; const m = MF.masters();
+        if (m[k].some(x => x.toLowerCase() === v.toLowerCase())) return MF.toast('Already in list');
+        m[k].push(v); MF.setMasters(m); MF.toast('Added'); };
+      b.onclick = go; inp.onkeydown = e => { if (e.key === 'Enter') go(); };
+    });
+    $('#masters').querySelectorAll('.chip').forEach(c => c.onclick = () => {
+      const m = MF.masters(), k = c.dataset.k, v = m[k][c.dataset.i];
+      if (confirm('Remove "' + v + '" from the list? Old records stay as they are.')) { m[k].splice(c.dataset.i, 1); MF.setMasters(m); }
+    });
+  }
+
+  /* ----- users ----- */
+  const RL = MF.ROLES; let editing = null;
+  function renderUsers() {
+    $('#ulist').innerHTML = MF.users().map(u => '<div class="it"><div><b>' + esc(u.name) + '</b><div class="m">@' + esc(u.u) + ' · ' + (RL[u.role] ? RL[u.role].label : u.role) + '</div></div>' +
+      '<div class="r row"><span class="tag ' + (u.active === false || String(u.active) === 'false' ? 'grey' : '') + '">' + (u.active === false || String(u.active) === 'false' ? 'Inactive' : 'Active') + '</span><button class="btn sm ghost" data-u="' + esc(u.u) + '">Edit</button></div></div>').join('');
+    $('#ulist').querySelectorAll('[data-u]').forEach(b => b.onclick = () => editUser(b.dataset.u));
+    $('#reset').hidden = !MF.demo;
+  }
+  function editUser(id) {
+    const u = MF.users().find(x => x.u === id); editing = u;
+    $('#uTitle').innerHTML = 'Edit user <label style="margin:0;display:flex;gap:6px;align-items:center"><input type="checkbox" id="uAct" style="width:auto"' + (u.active === false || String(u.active) === 'false' ? '' : ' checked') + (u.u === S.u ? ' disabled' : '') + '> Active</label>';
+    $('#uName').value = u.name; $('#uRole').value = u.role; $('#uId').value = u.u; $('#uId').readOnly = true;
+    $('#uPw').value = ''; $('#uPw').placeholder = 'Leave blank to keep'; $('#uSave').textContent = 'Save changes'; $('#uCancel').hidden = false;
+    $('#uName').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+  function clearUser() {
+    editing = null; $('#uTitle').textContent = 'Add new user'; ['uName', 'uId', 'uPw'].forEach(id => $('#' + id).value = '');
+    $('#uId').readOnly = false; $('#uPw').placeholder = ''; $('#uSave').textContent = 'Add user'; $('#uCancel').hidden = true;
+  }
+  $('#uCancel').onclick = clearUser;
+  $('#uSave').onclick = () => {
+    const u = { u: $('#uId').value.trim().toLowerCase(), name: $('#uName').value.trim(), role: $('#uRole').value, p: $('#uPw').value, active: editing ? ($('#uAct') ? $('#uAct').checked : true) : true };
+    if (!u.name || !u.u) return MF.toast('Enter name and username');
+    if (!/^[a-z0-9._-]+$/.test(u.u)) return MF.toast('Username: letters and numbers only');
+    if (!editing && MF.users().some(x => x.u === u.u)) return MF.toast('Username already exists');
+    if (!editing && u.p.length < 4) return MF.toast('Password must be at least 4 characters');
+    if (editing && editing.u === S.u && u.role !== 'admin') return MF.toast('You cannot remove your own admin role');
+    MF.saveUser(u); MF.toast(editing ? 'User updated' : 'User added · share login with them'); clearUser();
+  };
+  $('#reset').onclick = () => { if (confirm('Reset all demo entries to sample data?')) { MF.resetDemo(); MF.toast('Demo data reset'); } };
+
+  function renderAll() { renderDash(); renderRec(); renderMasters(); renderUsers(); }
+  renderAll();
+}
+</script>
+</body>
+</html>

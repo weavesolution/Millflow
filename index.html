@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Millflow</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#1f4d3a">
+<link rel="icon" href="images/icon-192.png">
+<link rel="apple-touch-icon" href="images/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<script src="core.js"></script>
+<style>
+body{display:grid;place-items:center;padding:24px;background:linear-gradient(160deg,#1f4d3a 0%,#2d6a4f 47%,#f6f3ea 47.1%)}
+.login{width:100%;max-width:380px}
+.brand{text-align:center;color:#fff;margin-bottom:22px}
+.brand img{width:76px;height:76px;border-radius:20px;box-shadow:0 8px 24px rgba(0,0,0,.25)}
+.brand h1{font-size:30px;margin-top:12px;letter-spacing:.3px}
+.brand p{opacity:.8;font-size:14px;margin-top:4px}
+.pw{position:relative}.pw button{position:absolute;right:8px;top:50%;transform:translateY(-50%);border:0;background:none;color:#6b7570;font-weight:600;font-size:13px;padding:6px}
+.demo{margin-top:14px;font-size:12.5px;color:#6b7570;line-height:1.7;background:#f6f3ea;border-radius:12px;padding:10px 12px}
+.demo code{background:#fff;border:1px solid #e7e1d3;border-radius:6px;padding:1px 6px;cursor:pointer}
+</style>
+</head>
+<body>
+<div class="login">
+  <div class="brand">
+    <img src="images/icon-512.png" alt="">
+    <h1>Millflow</h1>
+    <p>Gate · Weighbridge · Godam — one app</p>
+  </div>
+  <form class="card" id="f" autocomplete="on">
+    <label for="u">Username</label>
+    <input id="u" autocomplete="username" autocapitalize="none" enterkeyhint="next" required>
+    <label for="p">Password</label>
+    <div class="pw"><input id="p" type="password" autocomplete="current-password" enterkeyhint="go" required><button type="button" id="eye">Show</button></div>
+    <div class="err" id="err"></div>
+    <button class="btn" id="go">Login</button>
+    <div class="demo" id="demo" hidden>
+      <b>Demo logins</b> (tap to fill)<br>
+      <code data-u="admin">admin / admin123</code> <code data-u="gate">gate / gate123</code><br>
+      <code data-u="weigh">weigh / weigh123</code> <code data-u="godam">godam / godam123</code>
+    </div>
+  </form>
+</div>
+<script>
+const s = MF.session();
+if (s) location.replace(MF.page(s.role));
+const $ = MF.$;
+if (MF.demo) {
+  $('#demo').hidden = false;
+  document.querySelectorAll('#demo code').forEach(c => c.onclick = () => { $('#u').value = c.dataset.u; $('#p').value = c.dataset.u + '123'; });
+}
+$('#eye').onclick = () => { const p = $('#p'); p.type = p.type === 'password' ? 'text' : 'password'; $('#eye').textContent = p.type === 'password' ? 'Show' : 'Hide'; };
+$('#f').onsubmit = async e => {
+  e.preventDefault(); $('#err').textContent = ''; $('#go').disabled = true; $('#go').textContent = 'Checking…';
+  try { const u = await MF.login($('#u').value, $('#p').value); location.replace(MF.page(u.role)); }
+  catch (er) { $('#err').textContent = er.message === 'Failed to fetch' ? 'No internet – please try again' : er.message; }
+  $('#go').disabled = false; $('#go').textContent = 'Login';
+};
+</script>
+</body>
+</html>
