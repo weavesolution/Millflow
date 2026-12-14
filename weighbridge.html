@@ -13,47 +13,58 @@
 <body>
 <main>
   <div class="card">
+    <div class="seg" id="dir"><button data-v="In" class="on" data-t>Inward</button><button data-v="Out" data-t>Outward</button></div>
     <div class="grid">
-      <div><label>Bill no. (auto)</label><input id="bill" readonly></div>
-      <div><label for="voucher">Weighbridge voucher no.</label><input id="voucher" enterkeyhint="next"></div>
+      <div><label data-t>Bill no. (auto)</label><input id="bill" readonly></div>
+      <div><label for="voucher" data-t>Weighbridge voucher no.</label><input id="voucher" enterkeyhint="next"></div>
     </div>
-    <div class="now">🕒 <span id="clock"></span> · auto</div>
-    <label for="party">Party name</label>
+    <div class="now">🕒 <span id="clock"></span> · <span data-t>auto</span></div>
+    <label for="party" data-t>Party name</label>
     <input id="party" list="dlP" enterkeyhint="next">
     <div class="grid">
-      <div><label for="vehicle">Vehicle number</label><input id="vehicle" list="dlV" autocapitalize="characters" placeholder="CG04 AB 1234" enterkeyhint="next"></div>
-      <div><label for="driver">Driver name</label><input id="driver" list="dlD" enterkeyhint="next"></div>
+      <div><label for="vehicle" data-t>Vehicle number</label><input id="vehicle" list="dlV" autocapitalize="characters" placeholder="CG04 AB 1234" enterkeyhint="next"></div>
+      <div><label for="driver" data-t>Driver name</label><input id="driver" list="dlD" enterkeyhint="next"></div>
     </div>
     <div class="grid">
-      <div><label for="gene">Gene type</label><select id="gene"></select></div>
-      <div><label for="bags">No. of bags</label><input id="bags" type="number" inputmode="numeric" min="0" enterkeyhint="next"></div>
+      <div><label for="gene" data-t>Gene type</label><select id="gene"></select></div>
+      <div><label for="bags" data-t>No. of bags</label><input id="bags" type="number" inputmode="numeric" min="0" enterkeyhint="next"></div>
     </div>
     <div class="grid">
-      <div><label for="from">Coming from</label><input id="from" list="dlL" enterkeyhint="next"></div>
-      <div><label for="to">Going to</label><input id="to" list="dlL" enterkeyhint="next"></div>
+      <div><label for="from" data-t>Coming from</label><input id="from" list="dlL" enterkeyhint="next"></div>
+      <div><label for="to" data-t>Going to</label><input id="to" list="dlL" enterkeyhint="next"></div>
     </div>
     <div class="grid">
-      <div><label for="gross">Gross weight (kg)</label><input id="gross" type="number" inputmode="decimal" min="0" enterkeyhint="next"></div>
-      <div><label for="tare">Tare weight (kg)</label><input id="tare" type="number" inputmode="decimal" min="0" enterkeyhint="done"></div>
+      <div><label for="gross" data-t>Gross weight (kg)</label><input id="gross" type="number" inputmode="decimal" min="0" enterkeyhint="next"></div>
+      <div><label for="tare" data-t>Tare weight (kg)</label><input id="tare" type="number" inputmode="decimal" min="0" enterkeyhint="done"></div>
     </div>
-    <div class="big"><span>Net weight</span><span><b id="net">0</b> kg</span></div>
-    <button class="btn" id="save">Save weighment</button>
+    <div class="big"><span data-t>Net weight</span><span><b id="net">0</b> kg</span></div>
+    <label data-t>Supporting photos</label><div class="photos" id="ph"></div>
+    <button class="btn" id="save" data-t>Save weighment</button>
   </div>
   <div class="card">
-    <h2>Today <span class="m" id="cnt"></span></h2>
+    <h2><span data-t>Today</span> <span class="m" id="cnt"></span></h2>
     <div class="list" id="list"></div>
   </div>
 </main>
 <script>
-const S = MF.init('weigh', render);
+const S = MF.init('weigh', () => render());
 if (S) {
-  const $ = MF.$, esc = MF.esc;
+  const $ = MF.$, esc = MF.esc, t = MF.t, MILL = MF.MILL;
+  const dir = MF.seg($('#dir'), setDir);
+  const pics = MF.photoPicker('#ph');
   MF.clock($('#clock'));
   $('#vehicle').addEventListener('blur', e => e.target.value = MF.vno(e.target.value));
+  function setDir() { // mill is the destination for inward, the source for outward
+    const inw = dir.get() === 'In', a = $(inw ? '#to' : '#from'), b = $(inw ? '#from' : '#to');
+    if (!a.value || a.value === MILL) a.value = MILL;
+    if (b.value === MILL) b.value = '';
+  }
+  setDir();
   const net = () => MF.num($('#gross').value) - MF.num($('#tare').value);
   const showNet = () => { const n = net(); $('#net').textContent = MF.fmtN(n, 2); $('#net').style.color = n < 0 ? 'var(--red)' : ''; };
   $('#gross').oninput = $('#tare').oninput = showNet;
   const nextBill = () => MF.rows('weigh').reduce((m, r) => Math.max(m, MF.num(r.billNo)), 1000) + 1;
+  let rows = [];
 
   function render() {
     $('#bill').value = nextBill();
@@ -62,29 +73,37 @@ if (S) {
     MF.fill('dlV', MF.uniq('weigh', 'vehicle', MF.uniq('gate', 'vehicle')));
     MF.fill('dlD', MF.uniq('weigh', 'driver', MF.uniq('gate', 'driver')));
     MF.fill('dlL', MF.uniq('weigh', 'from', MF.uniq('weigh', 'to', MF.masters().places)));
-    const today = MF.dayKey(Date.now()), rows = MF.rows('weigh').filter(r => MF.dayKey(r.ts) === today);
-    const tot = rows.reduce((s, r) => s + MF.num(r.net), 0);
-    $('#cnt').textContent = rows.length + ' slips · ' + MF.fmtN(tot / 1000, 2) + ' t net';
-    $('#list').innerHTML = rows.length ? rows.map(r =>
-      '<div class="it"><div><b>#' + esc(r.billNo) + ' · ' + esc(r.vehicle) + '</b><div class="m">' + esc(r.party) + ' · ' + esc(r.gene) + ' · ' + MF.fmtN(r.bags) + ' bags</div><div class="m">' + esc(r.from) + ' → ' + esc(r.to) + (r.voucher ? ' · V ' + esc(r.voucher) : '') + '</div></div>' +
-      '<div class="r"><b>' + MF.fmtN(r.net) + ' kg</b><div class="m">G ' + MF.fmtN(r.gross) + ' · T ' + MF.fmtN(r.tare) + '</div><div class="m">' + MF.fmtT(r.ts) + '</div></div></div>').join('')
-      : '<div class="empty">No weighments today</div>';
+    const today = MF.dayKey(Date.now());
+    rows = MF.rows('weigh').filter(r => MF.dayKey(r.ts) === today);
+    const ok = rows.filter(MF.live), sum = d => ok.filter(r => r.dir === d).reduce((s, r) => s + MF.num(r.net), 0);
+    $('#cnt').textContent = ok.length + ' ' + t('slips') + ' · ' + t('In/Out') + ' ' + MF.fmtN(sum('In') / 1000, 1) + ' / ' + MF.fmtN(sum('Out') / 1000, 1) + ' t';
+    $('#list').innerHTML = rows.length ? rows.map((r, i) =>
+      '<div class="it' + (r.cancel ? ' cx' : '') + '" data-i="' + i + '"><div><b>#' + esc(r.billNo) + ' · ' + esc(r.vehicle) + '</b><div class="m">' + esc(r.party) + ' · ' + esc(r.gene) + ' · ' + MF.fmtN(r.bags) + ' ' + t('bags') + '</div><div class="m">' + esc(r.from) + ' → ' + esc(r.to) + (MF.refs(r.photos).length ? ' · 📷 ' + MF.refs(r.photos).length : '') + '</div></div>' +
+      '<div class="r">' + (r.cancel ? '<span class="tag red">' + t('Cancelled') + '</span>' : '<span class="tag ' + (r.dir === 'Out' ? 'out' : '') + '">' + t(r.dir === 'Out' ? 'Outward' : 'Inward') + '</span>') +
+      '<div style="margin-top:5px"><b>' + MF.fmtN(r.net) + ' kg</b></div><div class="m">' + MF.fmtT(r.ts) + '</div></div></div>').join('')
+      : '<div class="empty">' + t('No weighments today') + '</div>';
+    $('#list').querySelectorAll('.it').forEach(el => el.onclick = () => MF.detail('weigh', rows[el.dataset.i]));
   }
   render();
 
-  $('#save').onclick = () => {
+  $('#save').onclick = async () => {
     const v = id => $('#' + id).value.trim();
-    const row = { billNo: nextBill(), party: v('party'), gene: v('gene'), bags: MF.num(v('bags')), gross: MF.num(v('gross')), tare: MF.num(v('tare')), net: +net().toFixed(2),
+    const row = { billNo: nextBill(), dir: dir.get(), party: v('party'), gene: v('gene'), bags: MF.num(v('bags')), gross: MF.num(v('gross')), tare: MF.num(v('tare')), net: +net().toFixed(2),
       vehicle: MF.vno(v('vehicle')), driver: v('driver'), from: v('from'), to: v('to'), voucher: v('voucher') };
-    if (!row.party) return MF.toast('Enter party name');
-    if (!row.vehicle) return MF.toast('Enter vehicle number');
-    if (!row.gene) return MF.toast('Select gene type');
-    if (!row.gross || !row.tare) return MF.toast('Enter gross and tare weight');
-    if (row.net <= 0) return MF.toast('Gross must be more than tare');
-    MF.add('weigh', row);
-    MF.toast('Bill #' + row.billNo + ' saved · Net ' + MF.fmtN(row.net) + ' kg');
+    if (!row.party) return MF.toast(t('Enter party name'));
+    if (!row.vehicle) return MF.toast(t('Enter vehicle number'));
+    if (!row.gene) return MF.toast(t('Select gene type'));
+    if (!row.gross || !row.tare) return MF.toast(t('Enter gross and tare weight'));
+    if (row.net <= 0) return MF.toast(t('Gross must be more than tare'));
+    $('#save').disabled = true;
+    try { row.photos = await pics.save(); } catch (e) { row.photos = ''; MF.toast(t('Could not read photo')); }
+    const saved = MF.add('weigh', row);
+    $('#save').disabled = false; pics.clear();
     ['voucher', 'party', 'vehicle', 'driver', 'bags', 'from', 'to', 'gross', 'tare'].forEach(id => $('#' + id).value = '');
-    showNet(); window.scrollTo({ top: 0, behavior: 'smooth' });
+    setDir(); showNet(); window.scrollTo({ top: 0, behavior: 'smooth' });
+    MF.openSheet('<h2>' + t('Saved') + ' · ' + t('Bill no.') + ' ' + saved.billNo + '</h2><p class="m">' + esc(saved.vehicle) + ' · ' + esc(saved.party) + ' · ' + t('Net weight') + ' <b>' + MF.fmtN(saved.net) + ' kg</b></p>' +
+      '<div class="btns"><button class="btn gold" id="sPdf">' + t('Download PDF') + '</button><button class="btn gold" id="sShare">' + t('Share slip') + '</button></div><button class="btn ghost" id="sDone">' + t('Done') + '</button>');
+    $('#sPdf').onclick = () => MF.slip(saved, false); $('#sShare').onclick = () => MF.slip(saved, true); $('#sDone').onclick = MF.closeSheet;
   };
 }
 </script>

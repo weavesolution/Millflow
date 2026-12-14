@@ -13,69 +13,99 @@
 <body>
 <main>
   <div class="card">
-    <h2>Stock in godam <span class="m">WIP = sent for consumption</span></h2>
-    <div class="tbl" style="max-height:none"><table><thead><tr><th>Gene</th><th class="n">Bags</th><th class="n">Qtl</th><th class="n">WIP qtl</th></tr></thead><tbody id="stock"></tbody></table></div>
+    <h2><span data-t>Stock in godam</span> <select id="sGodam" style="width:auto;padding:8px 32px 8px 10px;font-size:14px"></select></h2>
+    <div class="tbl" style="max-height:none"><table><thead><tr><th data-t>Gene</th><th class="n" data-t>Bags</th><th class="n" data-t>Qtl</th><th class="n" data-t>WIP qtl</th></tr></thead><tbody id="stock"></tbody></table></div>
+    <div id="stacks" class="list" style="margin-top:6px"></div>
   </div>
   <div class="card">
-    <div class="seg" id="dir"><button data-v="In" class="on">Inward</button><button data-v="Out">Outward</button></div>
-    <div id="outBox" hidden style="margin-top:10px"><div class="seg alt sm" id="outType"><button data-v="Sale" class="on">Sale to party</button><button data-v="Consumption">Consumption (WIP)</button></div></div>
+    <div class="seg" id="dir"><button data-v="In" class="on" data-t>Inward</button><button data-v="Out" data-t>Outward</button></div>
+    <div id="outBox" hidden style="margin-top:10px"><div class="seg alt sm" id="outType"><button data-v="Sale" class="on" data-t>Sale to party</button><button data-v="Consumption" data-t>Consumption (WIP)</button></div></div>
+    <div class="grid">
+      <div><label for="godam" data-t>Godam</label><select id="godam"></select></div>
+      <div><label for="stack" data-t>Stack</label><select id="stack"></select></div>
+    </div>
     <div id="vpBox">
       <div class="grid">
-        <div><label for="vehicle">Vehicle number</label><input id="vehicle" list="dlV" autocapitalize="characters" placeholder="CG04 AB 1234" enterkeyhint="next"></div>
-        <div><label for="party">Party name</label><input id="party" list="dlP" enterkeyhint="next"></div>
+        <div><label for="vehicle" data-t>Vehicle number</label><input id="vehicle" list="dlV" autocapitalize="characters" placeholder="CG04 AB 1234" enterkeyhint="next"></div>
+        <div><label for="party" data-t>Party name</label><input id="party" list="dlP" enterkeyhint="next"></div>
       </div>
     </div>
-    <label for="gene">Gene type</label><select id="gene"></select>
+    <label for="gene" data-t>Gene type</label><select id="gene"></select>
     <div class="grid">
-      <div><label for="bags">Quantity (bags)</label><input id="bags" type="number" inputmode="numeric" min="0" enterkeyhint="next"></div>
-      <div><label for="weight">Weight (qtl)</label><input id="weight" type="number" inputmode="decimal" min="0" step="0.01" enterkeyhint="next"></div>
+      <div><label for="bags" data-t>Quantity (bags)</label><input id="bags" type="number" inputmode="numeric" min="0" enterkeyhint="next"></div>
+      <div><label for="weight" data-t>Weight (qtl)</label><input id="weight" type="number" inputmode="decimal" min="0" step="0.01" enterkeyhint="next"></div>
     </div>
-    <label for="remarks">Remarks (godam / stack)</label><input id="remarks" enterkeyhint="done">
-    <div class="now">🕒 <span id="clock"></span> · auto</div>
-    <button class="btn" id="save">Save inward</button>
+    <label for="remarks" data-t>Remarks</label><input id="remarks" enterkeyhint="done">
+    <label data-t>Supporting photos</label><div class="photos" id="ph"></div>
+    <div class="now">🕒 <span id="clock"></span> · <span data-t>auto</span></div>
+    <button class="btn" id="save"></button>
   </div>
   <div class="card">
-    <h2>Today <span class="m" id="cnt"></span></h2>
+    <h2><span data-t>Today</span> <span class="m" id="cnt"></span></h2>
     <div class="list" id="list"></div>
   </div>
 </main>
 <script>
-const S = MF.init('godam', render);
+const S = MF.init('godam', () => render());
 if (S) {
-  const $ = MF.$, esc = MF.esc;
-  const label = () => dir.get() === 'In' ? 'Save inward' : outType.get() === 'Sale' ? 'Save sale' : 'Send to consumption';
-  const mode = () => { $('#outBox').hidden = dir.get() !== 'Out'; $('#vpBox').hidden = dir.get() === 'Out' && outType.get() === 'Consumption'; $('#save').textContent = label(); };
+  const $ = MF.$, esc = MF.esc, t = MF.t, fmtN = MF.fmtN;
+  const cons = () => dir.get() === 'Out' && outType.get() === 'Consumption';
+  const label = () => t(dir.get() === 'In' ? 'Save inward' : cons() ? 'Send to consumption' : 'Save sale');
+  const mode = () => { $('#outBox').hidden = dir.get() !== 'Out'; $('#vpBox').hidden = cons(); $('#save').textContent = label(); };
   const dir = MF.seg($('#dir'), mode), outType = MF.seg($('#outType'), mode);
+  const pics = MF.photoPicker('#ph');
   MF.clock($('#clock'));
   $('#vehicle').addEventListener('blur', e => e.target.value = MF.vno(e.target.value));
+  const godams = () => MF.masters().godams || [];
+  const stacksOf = name => ((godams().find(g => g.name === name) || {}).stacks || []);
+  $('#godam').onchange = () => MF.options($('#stack'), stacksOf($('#godam').value), t('No stack'));
+  $('#sGodam').onchange = renderStock;
+  let rows = [];
 
+  function renderStock() {
+    const g = $('#sGodam').value, st = MF.stock(g);
+    $('#stock').innerHTML = Object.keys(st).filter(k => st[k].inB || st[k].inQ || st[k].stB).map(k => { const x = st[k];
+      return '<tr><td>' + esc(k) + '</td><td class="n">' + fmtN(x.stB) + '</td><td class="n"><b>' + fmtN(x.stQ, 2) + '</b></td><td class="n">' + fmtN(x.conQ, 2) + '</td></tr>'; }).join('') || '<tr><td colspan="4" class="empty">—</td></tr>';
+    $('#stacks').innerHTML = !g ? '' : stacksOf(g).map(sn => {
+      const s = MF.stock(g, sn), parts = Object.keys(s).filter(k => s[k].stB || s[k].stQ).map(k => esc(k) + ': ' + fmtN(s[k].stB) + ' ' + t('bags') + ' / ' + fmtN(s[k].stQ, 1) + ' q');
+      return '<div class="it" style="cursor:default"><b>' + esc(sn) + '</b><div class="r m">' + (parts.join('<br>') || '—') + '</div></div>';
+    }).join('');
+  }
   function render() {
+    MF.options($('#sGodam'), godams().map(g => g.name), t('All godams'));
+    MF.options($('#godam'), godams().map(g => g.name));
+    if (!$('#godam').value && godams().length) $('#godam').value = godams()[0].name;
+    MF.options($('#stack'), stacksOf($('#godam').value), t('No stack'));
     MF.geneOptions($('#gene'));
     MF.fill('dlV', MF.uniq('godam', 'vehicle', MF.uniq('gate', 'vehicle')));
     MF.fill('dlP', MF.uniq('godam', 'party', MF.masters().parties));
-    const st = MF.stock();
-    $('#stock').innerHTML = Object.keys(st).map(g => { const x = st[g];
-      return '<tr><td>' + esc(g) + '</td><td class="n">' + MF.fmtN(x.stB) + '</td><td class="n">' + MF.fmtN(x.stQ, 2) + '</td><td class="n">' + MF.fmtN(x.conQ, 2) + '</td></tr>'; }).join('');
-    const today = MF.dayKey(Date.now()), rows = MF.rows('godam').filter(r => MF.dayKey(r.ts) === today);
-    $('#cnt').textContent = rows.length + ' entries';
-    $('#list').innerHTML = rows.length ? rows.map(r => {
-      const t = r.dir === 'In' ? ['Inward', ''] : r.outType === 'Sale' ? ['Sale', 'out'] : ['To WIP', 'wip'];
-      return '<div class="it"><div><b>' + esc(r.gene) + '</b><div class="m">' + (r.vehicle ? esc(r.vehicle) + ' · ' : '') + esc(r.party || '') + '</div>' + (r.remarks ? '<div class="m">' + esc(r.remarks) + '</div>' : '') + '</div>' +
-        '<div class="r"><span class="tag ' + t[1] + '">' + t[0] + '</span><div class="m" style="margin-top:6px">' + MF.fmtN(r.bags) + ' bags · ' + MF.fmtN(r.weight, 2) + ' q</div><div class="m">' + MF.fmtT(r.ts) + '</div></div></div>';
-    }).join('') : '<div class="empty">No entries today</div>';
+    renderStock();
+    const today = MF.dayKey(Date.now());
+    rows = MF.rows('godam').filter(r => MF.dayKey(r.ts) === today);
+    $('#cnt').textContent = rows.filter(MF.live).length + ' ' + t('entries');
+    $('#list').innerHTML = rows.length ? rows.map((r, i) => {
+      const tg = r.cancel ? ['Cancelled', 'red'] : r.dir === 'In' ? ['Inward', ''] : r.outType === 'Sale' ? ['Sale', 'out'] : ['Consumption', 'wip'];
+      return '<div class="it' + (r.cancel ? ' cx' : '') + '" data-i="' + i + '"><div><b>' + esc(r.gene) + '</b><div class="m">' + esc([r.godam, r.stack].filter(Boolean).join(' · ')) + '</div><div class="m">' + esc([r.vehicle, r.party].filter(Boolean).join(' · ')) + (MF.refs(r.photos).length ? ' 📷 ' + MF.refs(r.photos).length : '') + '</div></div>' +
+        '<div class="r"><span class="tag ' + tg[1] + '">' + t(tg[0]) + '</span><div class="m" style="margin-top:6px">' + fmtN(r.bags) + ' ' + t('bags') + ' · ' + fmtN(r.weight, 2) + ' q</div><div class="m">' + MF.fmtT(r.ts) + '</div></div></div>';
+    }).join('') : '<div class="empty">' + t('No entries today') + '</div>';
+    $('#list').querySelectorAll('.it').forEach(el => el.onclick = () => MF.detail('godam', rows[el.dataset.i]));
   }
   render(); mode();
 
-  $('#save').onclick = () => {
-    const cons = dir.get() === 'Out' && outType.get() === 'Consumption';
-    const row = { dir: dir.get(), outType: dir.get() === 'Out' ? outType.get() : '', vehicle: cons ? '' : MF.vno($('#vehicle').value), party: cons ? '' : $('#party').value.trim(),
+  $('#save').onclick = async () => {
+    const c = cons();
+    const row = { dir: dir.get(), outType: dir.get() === 'Out' ? outType.get() : '', godam: $('#godam').value, stack: $('#stack').value, vehicle: c ? '' : MF.vno($('#vehicle').value), party: c ? '' : $('#party').value.trim(),
       gene: $('#gene').value, bags: MF.num($('#bags').value), weight: MF.num($('#weight').value), remarks: $('#remarks').value.trim() };
-    if (!cons && !row.party) return MF.toast('Enter party name');
-    if (!row.gene) return MF.toast('Select gene type');
-    if (!row.bags && !row.weight) return MF.toast('Enter bags or weight');
-    if (row.dir === 'Out') { const x = MF.stock()[row.gene]; if (x && (row.bags > x.stB || row.weight > x.stQ + 0.001) && !confirm('This is more than the stock in godam. Save anyway?')) return; }
+    if (godams().length && !row.godam) return MF.toast(t('Select godam'));
+    if (!c && !row.party) return MF.toast(t('Enter party name'));
+    if (!row.gene) return MF.toast(t('Select gene type'));
+    if (!row.bags && !row.weight) return MF.toast(t('Enter bags or weight'));
+    if (row.dir === 'Out') { const x = MF.stock(row.godam)[row.gene]; if (x && (row.bags > x.stB || row.weight > x.stQ + 0.001) && !confirm(t('This is more than the stock in this godam. Save anyway?'))) return; }
+    $('#save').disabled = true;
+    try { row.photos = await pics.save(); } catch (e) { row.photos = ''; }
     MF.add('godam', row);
-    MF.toast(row.dir === 'In' ? 'Inward saved' : cons ? 'Sent to consumption (WIP)' : 'Sale saved');
+    $('#save').disabled = false; pics.clear();
+    MF.toast(t(row.dir === 'In' ? 'Inward saved' : c ? 'Sent to consumption (WIP)' : 'Sale saved'));
     ['vehicle', 'party', 'bags', 'weight', 'remarks'].forEach(id => $('#' + id).value = '');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };

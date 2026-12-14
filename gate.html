@@ -13,33 +13,35 @@
 <body>
 <main>
   <div class="card">
-    <div class="seg" id="type"><button data-v="Aavak" class="on">Aavak · In</button><button data-v="Jaavak">Jaavak · Out</button></div>
-    <div id="insideBox" hidden><label>Vehicles inside — tap to fill</label><div class="chips" id="inside"></div></div>
-    <label for="vehicle">Vehicle number</label>
+    <div class="seg" id="type"><button data-v="Aavak" class="on" data-t>Aavak · In</button><button data-v="Jaavak" data-t>Jaavak · Out</button></div>
+    <div id="insideBox" hidden><label data-t>Vehicles inside — tap to fill</label><div class="chips" id="inside"></div></div>
+    <label for="vehicle" data-t>Vehicle number</label>
     <input id="vehicle" list="dlV" autocapitalize="characters" placeholder="CG04 AB 1234" enterkeyhint="next">
-    <label for="party">Party name</label>
+    <label for="party" data-t>Party name</label>
     <input id="party" list="dlP" enterkeyhint="next">
-    <label for="driver">Driver name</label>
+    <label for="driver" data-t>Driver name</label>
     <input id="driver" list="dlD" enterkeyhint="next">
     <div class="grid">
-      <div><label for="gene">Gene type</label><select id="gene"></select></div>
-      <div><label for="bags">Quantity (bags)</label><input id="bags" type="number" inputmode="numeric" min="0" placeholder="0" enterkeyhint="done"></div>
+      <div><label for="gene" data-t>Gene type</label><select id="gene"></select></div>
+      <div><label for="bags" data-t>Quantity (bags)</label><input id="bags" type="number" inputmode="numeric" min="0" placeholder="0" enterkeyhint="done"></div>
     </div>
-    <div class="now">🕒 <span id="clock"></span> · auto</div>
-    <button class="btn" id="save">Save entry</button>
+    <div class="now">🕒 <span id="clock"></span> · <span data-t>auto</span></div>
+    <button class="btn" id="save"></button>
   </div>
   <div class="card">
-    <h2>Today <span class="m" id="cnt"></span></h2>
+    <h2><span data-t>Today</span> <span class="m" id="cnt"></span></h2>
     <div class="list" id="list"></div>
   </div>
 </main>
 <script>
-const S = MF.init('gate', render);
+const S = MF.init('gate', () => render());
 if (S) {
-  const $ = MF.$, esc = MF.esc;
-  const type = MF.seg($('#type'), () => { $('#save').textContent = 'Save ' + type.get(); render(); });
-  MF.clock($('#clock'));
+  const $ = MF.$, esc = MF.esc, t = MF.t;
+  const type = MF.seg($('#type'), () => { label(); render(); });
+  const label = () => $('#save').textContent = t('Save ' + type.get());
+  label(); MF.clock($('#clock'));
   $('#vehicle').addEventListener('blur', e => e.target.value = MF.vno(e.target.value));
+  let rows = [];
 
   function render() {
     MF.geneOptions($('#gene'));
@@ -53,23 +55,25 @@ if (S) {
       const r = ins[b.dataset.i];
       $('#vehicle').value = r.vehicle; $('#party').value = r.party; $('#driver').value = r.driver; $('#gene').value = r.gene; $('#bags').focus();
     });
-    const today = MF.dayKey(Date.now()), rows = MF.rows('gate').filter(r => MF.dayKey(r.ts) === today);
-    const a = rows.filter(r => r.type === 'Aavak').length;
-    $('#cnt').textContent = a + ' in · ' + (rows.length - a) + ' out · ' + ins.length + ' inside';
-    $('#list').innerHTML = rows.length ? rows.map(r =>
-      '<div class="it"><div><b>' + esc(r.vehicle) + '</b><div class="m">' + esc(r.party) + (r.driver ? ' · ' + esc(r.driver) : '') + '</div><div class="m">' + esc(r.gene) + ' · ' + MF.fmtN(r.bags) + ' bags</div></div>' +
-      '<div class="r"><span class="tag ' + (r.type === 'Jaavak' ? 'out' : '') + '">' + r.type + '</span><div class="m" style="margin-top:6px">' + MF.fmtT(r.ts) + '</div></div></div>').join('')
-      : '<div class="empty">No entries today</div>';
+    const today = MF.dayKey(Date.now());
+    rows = MF.rows('gate').filter(r => MF.dayKey(r.ts) === today);
+    const ok = rows.filter(MF.live), a = ok.filter(r => r.type === 'Aavak').length;
+    $('#cnt').textContent = a + ' ' + t('in') + ' · ' + (ok.length - a) + ' ' + t('out') + ' · ' + ins.length + ' ' + t('inside');
+    $('#list').innerHTML = rows.length ? rows.map((r, i) =>
+      '<div class="it' + (r.cancel ? ' cx' : '') + '" data-i="' + i + '"><div><b>' + esc(r.vehicle) + '</b><div class="m">' + esc(r.party) + (r.driver ? ' · ' + esc(r.driver) : '') + '</div><div class="m">' + esc(r.gene) + ' · ' + MF.fmtN(r.bags) + ' ' + t('bags') + '</div></div>' +
+      '<div class="r">' + (r.cancel ? '<span class="tag red">' + t('Cancelled') + '</span>' : '<span class="tag ' + (r.type === 'Jaavak' ? 'out' : '') + '">' + t(r.type) + '</span>') + '<div class="m" style="margin-top:6px">' + MF.fmtT(r.ts) + '</div></div></div>').join('')
+      : '<div class="empty">' + t('No entries today') + '</div>';
+    $('#list').querySelectorAll('.it').forEach(el => el.onclick = () => MF.detail('gate', rows[el.dataset.i]));
   }
   render();
 
   $('#save').onclick = () => {
     const row = { type: type.get(), vehicle: MF.vno($('#vehicle').value), party: $('#party').value.trim(), driver: $('#driver').value.trim(), gene: $('#gene').value, bags: MF.num($('#bags').value) };
-    if (!row.vehicle) return MF.toast('Enter vehicle number');
-    if (!row.party) return MF.toast('Enter party name');
-    if (!row.gene) return MF.toast('Select gene type');
+    if (!row.vehicle) return MF.toast(t('Enter vehicle number'));
+    if (!row.party) return MF.toast(t('Enter party name'));
+    if (!row.gene) return MF.toast(t('Select gene type'));
     MF.add('gate', row);
-    MF.toast(row.type + ' saved · ' + row.vehicle);
+    MF.toast(t(row.type) + ' ' + t('saved') + ' · ' + row.vehicle);
     ['vehicle', 'party', 'driver', 'bags'].forEach(id => $('#' + id).value = '');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
