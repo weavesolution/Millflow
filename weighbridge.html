@@ -13,6 +13,7 @@
 <body>
 <main>
   <div class="card">
+    <div id="mic"></div>
     <div class="seg" id="dir"><button data-v="In" class="on" data-t>Inward</button><button data-v="Out" data-t>Outward</button></div>
     <div class="grid">
       <div><label data-t>Bill no. (auto)</label><input id="bill" readonly></div>
@@ -20,18 +21,18 @@
     </div>
     <div class="now">🕒 <span id="clock"></span> · <span data-t>auto</span></div>
     <label for="party" data-t>Party name</label>
-    <input id="party" list="dlP" enterkeyhint="next">
+    <input id="party" enterkeyhint="next">
     <div class="grid">
-      <div><label for="vehicle" data-t>Vehicle number</label><input id="vehicle" list="dlV" autocapitalize="characters" placeholder="CG04 AB 1234" enterkeyhint="next"></div>
-      <div><label for="driver" data-t>Driver name</label><input id="driver" list="dlD" enterkeyhint="next"></div>
+      <div><label for="vehicle" data-t>Vehicle number</label><input id="vehicle" autocapitalize="characters" placeholder="CG04 AB 1234" enterkeyhint="next"></div>
+      <div><label for="driver" data-t>Driver name</label><input id="driver" enterkeyhint="next"></div>
     </div>
     <div class="grid">
       <div><label for="gene" data-t>Gene type</label><select id="gene"></select></div>
       <div><label for="bags" data-t>No. of bags</label><input id="bags" type="number" inputmode="numeric" min="0" enterkeyhint="next"></div>
     </div>
     <div class="grid">
-      <div><label for="from" data-t>Coming from</label><input id="from" list="dlL" enterkeyhint="next"></div>
-      <div><label for="to" data-t>Going to</label><input id="to" list="dlL" enterkeyhint="next"></div>
+      <div><label for="from" data-t>Coming from</label><input id="from" enterkeyhint="next"></div>
+      <div><label for="to" data-t>Going to</label><input id="to" enterkeyhint="next"></div>
     </div>
     <div class="grid">
       <div><label for="gross" data-t>Gross weight (kg)</label><input id="gross" type="number" inputmode="decimal" min="0" enterkeyhint="next"></div>
@@ -53,7 +54,9 @@ if (S) {
   const dir = MF.seg($('#dir'), setDir);
   const pics = MF.photoPicker('#ph');
   MF.clock($('#clock'));
-  $('#vehicle').addEventListener('blur', e => e.target.value = MF.vno(e.target.value));
+  MF.suggest($('#vehicle'), 'vehicle'); MF.suggest($('#party'), 'party'); MF.suggest($('#driver'), 'driver');
+  MF.suggest($('#from'), 'place'); MF.suggest($('#to'), 'place');
+  MF.watchVehicle($('#vehicle'), { party: $('#party'), driver: $('#driver') });
   function setDir() { // mill is the destination for inward, the source for outward
     const inw = dir.get() === 'In', a = $(inw ? '#to' : '#from'), b = $(inw ? '#from' : '#to');
     if (!a.value || a.value === MILL) a.value = MILL;
@@ -64,15 +67,20 @@ if (S) {
   const showNet = () => { const n = net(); $('#net').textContent = MF.fmtN(n, 2); $('#net').style.color = n < 0 ? 'var(--red)' : ''; };
   $('#gross').oninput = $('#tare').oninput = showNet;
   const nextBill = () => MF.rows('weigh').reduce((m, r) => Math.max(m, MF.num(r.billNo)), 1000) + 1;
+  MF.micBar('#mic', 'Inward CG04 AB 1234, party Shree Ram Traders, dhan 300 bori, Durg se, gross 21000, tare 8600', f => {
+    const got = [];
+    if (f.dir) { dir.set(f.dir); setDir(); got.push(f.dir === 'In' ? 'Inward' : 'Outward'); }
+    [['vehicle', 'Vehicle'], ['party', 'Party'], ['driver', 'Driver'], ['bags', 'Bags'], ['from', 'From'], ['to', 'To'], ['gross', 'Gross kg'], ['tare', 'Tare kg'], ['voucher', 'Voucher']]
+      .forEach(([k, l]) => { if (MF.put($('#' + k), f[k])) got.push(l); });
+    if (f.gene) { $('#gene').value = f.gene; got.push('Gene'); }
+    showNet(); if (f.vehicle) $('#vehicle').dispatchEvent(new Event('change'));
+    return got;
+  });
   let rows = [];
 
   function render() {
     $('#bill').value = nextBill();
     MF.geneOptions($('#gene'));
-    MF.fill('dlP', MF.uniq('weigh', 'party', MF.masters().parties));
-    MF.fill('dlV', MF.uniq('weigh', 'vehicle', MF.uniq('gate', 'vehicle')));
-    MF.fill('dlD', MF.uniq('weigh', 'driver', MF.uniq('gate', 'driver')));
-    MF.fill('dlL', MF.uniq('weigh', 'from', MF.uniq('weigh', 'to', MF.masters().places)));
     const today = MF.dayKey(Date.now());
     rows = MF.rows('weigh').filter(r => MF.dayKey(r.ts) === today);
     const ok = rows.filter(MF.live), sum = d => ok.filter(r => r.dir === d).reduce((s, r) => s + MF.num(r.net), 0);

@@ -1,5 +1,5 @@
 /* Millflow service worker — network first, offline fallback. Bump CACHE with every release. */
-const CACHE = 'millflow-1.1.0';
+const CACHE = 'millflow-1.2.0';
 const FILES = ['./', 'index.html', 'gate.html', 'weighbridge.html', 'godam.html', 'admin.html', 'core.js', 'manifest.json', 'images/icon-192.png', 'images/icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES))); self.skipWaiting(); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });

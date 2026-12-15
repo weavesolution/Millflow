@@ -18,6 +18,7 @@
     <div id="stacks" class="list" style="margin-top:6px"></div>
   </div>
   <div class="card">
+    <div id="mic"></div>
     <div class="seg" id="dir"><button data-v="In" class="on" data-t>Inward</button><button data-v="Out" data-t>Outward</button></div>
     <div id="outBox" hidden style="margin-top:10px"><div class="seg alt sm" id="outType"><button data-v="Sale" class="on" data-t>Sale to party</button><button data-v="Consumption" data-t>Consumption (WIP)</button></div></div>
     <div class="grid">
@@ -26,8 +27,8 @@
     </div>
     <div id="vpBox">
       <div class="grid">
-        <div><label for="vehicle" data-t>Vehicle number</label><input id="vehicle" list="dlV" autocapitalize="characters" placeholder="CG04 AB 1234" enterkeyhint="next"></div>
-        <div><label for="party" data-t>Party name</label><input id="party" list="dlP" enterkeyhint="next"></div>
+        <div><label for="vehicle" data-t>Vehicle number</label><input id="vehicle" autocapitalize="characters" placeholder="CG04 AB 1234" enterkeyhint="next"></div>
+        <div><label for="party" data-t>Party name</label><input id="party" enterkeyhint="next"></div>
       </div>
     </div>
     <label for="gene" data-t>Gene type</label><select id="gene"></select>
@@ -55,11 +56,23 @@ if (S) {
   const dir = MF.seg($('#dir'), mode), outType = MF.seg($('#outType'), mode);
   const pics = MF.photoPicker('#ph');
   MF.clock($('#clock'));
-  $('#vehicle').addEventListener('blur', e => e.target.value = MF.vno(e.target.value));
+  MF.suggest($('#vehicle'), 'vehicle'); MF.suggest($('#party'), 'party');
+  MF.watchVehicle($('#vehicle'), { party: $('#party') });
   const godams = () => MF.masters().godams || [];
   const stacksOf = name => ((godams().find(g => g.name === name) || {}).stacks || []);
   $('#godam').onchange = () => MF.options($('#stack'), stacksOf($('#godam').value), t('No stack'));
   $('#sGodam').onchange = renderStock;
+  MF.micBar('#mic', 'Inward Godam 1 stack A, CG04 AB 1234, Shree Ram Traders, dhan 300 bori 120 quintal', f => {
+    const got = [];
+    if (f.dir) { dir.set(f.dir); if (f.outType) outType.set(f.outType); mode(); got.push(f.dir === 'In' ? 'Inward' : f.outType || 'Outward'); }
+    if (f.godam) { $('#godam').value = f.godam; $('#godam').onchange(); got.push('Godam'); }
+    if (f.stack) { $('#stack').value = f.stack; got.push('Stack'); }
+    if (!cons()) { if (MF.put($('#vehicle'), f.vehicle)) got.push('Vehicle'); if (MF.put($('#party'), f.party)) got.push('Party'); }
+    if (f.gene) { $('#gene').value = f.gene; got.push('Gene'); }
+    [['bags', 'Bags'], ['weight', 'Weight'], ['remarks', 'Remarks']].forEach(([k, l]) => { if (MF.put($('#' + k), f[k])) got.push(l); });
+    if (f.vehicle && !cons()) $('#vehicle').dispatchEvent(new Event('change'));
+    return got;
+  });
   let rows = [];
 
   function renderStock() {
@@ -77,8 +90,6 @@ if (S) {
     if (!$('#godam').value && godams().length) $('#godam').value = godams()[0].name;
     MF.options($('#stack'), stacksOf($('#godam').value), t('No stack'));
     MF.geneOptions($('#gene'));
-    MF.fill('dlV', MF.uniq('godam', 'vehicle', MF.uniq('gate', 'vehicle')));
-    MF.fill('dlP', MF.uniq('godam', 'party', MF.masters().parties));
     renderStock();
     const today = MF.dayKey(Date.now());
     rows = MF.rows('godam').filter(r => MF.dayKey(r.ts) === today);

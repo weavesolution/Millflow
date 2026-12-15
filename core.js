@@ -1,7 +1,7 @@
 /* Millflow — shared core: styles, language, data, photos, PDF slip, sync, menu. Designed & developed by Weave Solutions. */
 (function () {
 'use strict';
-const VERSION = '1.1.0';
+const VERSION = '1.2.0';
 // After deploying Code.gs as a Web App, paste its URL here. Empty = prototype mode (data stays on this phone).
 const SCRIPT_URL = '';
 
@@ -110,6 +110,18 @@ tfoot td{font-weight:700;background:#faf8f2;position:sticky;bottom:0}
 .banner button{background:#1d2421;color:#fff;border:0;border-radius:9px;padding:8px 12px;font-weight:700;font-family:inherit}
 .install{display:flex;align-items:center;gap:10px;background:#fff7e6;border-color:#f0d49b}
 .install p{flex:1;font-size:14px}
+.sw{position:relative}
+.sug{position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:12;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 28px rgba(0,0,0,.14);max-height:270px;overflow:auto}
+.sug button{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;padding:11px 12px;border:0;border-top:1px solid var(--line);background:none;text-align:left;font-size:15px;font-family:inherit;color:var(--ink);cursor:pointer}
+.sug button:first-child{border-top:0}.sug button:active{background:#f6f3ea}.sug b{font-weight:700}.sug small{color:var(--mut);font-size:12px;text-align:right}
+.af{animation:af 1.4s}@keyframes af{0%,40%{background:#fff3d6;border-color:var(--gold)}}
+.micbar{margin-bottom:14px}
+.mic{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;padding:13px;border-radius:13px;border:1.5px dashed var(--gold);background:#fffaf0;color:#7a5200;font-size:15.5px;font-weight:700;font-family:inherit;cursor:pointer}
+.mic .mi{font-size:20px}
+.mic.on{background:var(--red);border:1.5px solid var(--red);color:#fff;animation:pulse 1.2s infinite}
+@keyframes pulse{50%{box-shadow:0 0 0 7px rgba(184,50,39,.15)}}
+.mt{margin-top:7px;font-size:12.5px;line-height:1.45}.mt i{color:var(--ink)}
+.filled{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.filled .tag{font-size:11.5px}
 .err{color:var(--red);font-size:13.5px;margin-top:10px;min-height:18px}
 `;
 document.head.insertAdjacentHTML('beforeend', '<style>' + CSS + '</style>');
@@ -150,7 +162,10 @@ const HI = {
   'Stock by godam (qtl)': 'गोदामवार स्टॉक (क्विंटल)', 'Vehicles inside now': 'अभी अंदर खड़ी गाड़ियाँ', 'Make an entry': 'एंट्री करें', 'Search': 'खोजें',
   'Export to Excel (CSV)': 'Excel (CSV) में निकालें', 'records': 'रिकॉर्ड', 'No records': 'कोई रिकॉर्ड नहीं', 'Total': 'कुल',
   'You are on the latest version': 'आप नए वर्ज़न पर हैं', 'is available': 'उपलब्ध है', 'Upgrade now': 'अभी अपग्रेड करें', 'New version': 'नया वर्ज़न',
-  'Internet needed for PDF': 'PDF के लिए इंटरनेट चाहिए', 'Synced': 'सिंक हुआ'
+  'Internet needed for PDF': 'PDF के लिए इंटरनेट चाहिए', 'Synced': 'सिंक हुआ',
+  'Speak to fill': 'बोलकर भरें', 'Listening… tap to stop': 'सुन रहा है… रोकने के लिए टैप करें', 'Filled': 'भरा गया', 'e.g.': 'जैसे',
+  'Could not understand, please try again': 'समझ नहीं आया, फिर से बोलें', 'Allow microphone access for Millflow': 'Millflow को माइक की अनुमति दें',
+  'Check the details and tap Save': 'जानकारी जाँचें और सेव दबाएं', 'Filled from history': 'पिछली एंट्री से भरा', 'Type': 'प्रकार', 'Weight': 'वज़न', 'Voucher': 'वाउचर'
 };
 const lang = () => localStorage.getItem(LK) || 'en';
 const t = s => (lang() === 'hi' && HI[s]) || s;
@@ -447,6 +462,174 @@ function seg(el, onChange) {
 }
 function clock(el) { const f = () => el.textContent = fmtDT(Date.now()); f(); setInterval(f, 15000); }
 
+/* ---------- history: most-used values (search boxes + vehicle autofill) ---------- */
+let statsCache = null;
+listeners.push(() => { statsCache = null; });
+const inc = (o, k) => { if (k) o[k] = (o[k] || 0) + 1; };
+const top = o => Object.keys(o || {}).sort((a, b) => o[b] - o[a])[0] || '';
+function stats() {
+  if (statsCache) return statsCache;
+  const v = {}, cnt = { vehicle: {}, party: {}, driver: {}, place: {} };
+  ['gate', 'weigh', 'godam'].forEach(k => db[k].forEach(r => {
+    if (!live(r)) return;
+    const veh = vno(r.vehicle);
+    if (veh) { const x = v[veh] = v[veh] || { party: {}, driver: {} }; inc(x.party, r.party); inc(x.driver, r.driver); }
+    inc(cnt.vehicle, veh); inc(cnt.party, r.party); inc(cnt.driver, r.driver);
+    if (r.from !== MILL) inc(cnt.place, r.from); if (r.to !== MILL) inc(cnt.place, r.to);
+  }));
+  db.masters.parties.forEach(p => cnt.party[p] = cnt.party[p] || 0);
+  db.masters.places.forEach(p => cnt.place[p] = cnt.place[p] || 0);
+  return (statsCache = { v, cnt });
+}
+const compact = s => String(s || '').toLowerCase().replace(/[^a-z0-9ऀ-ॿ]/g, '');
+// turns an input into a search box: suggestions while typing, most used first
+function suggest(input, kind, onPick) {
+  const w = document.createElement('div'); w.className = 'sw'; input.before(w); w.appendChild(input);
+  const box = document.createElement('div'); box.className = 'sug'; box.hidden = true; w.appendChild(box);
+  input.setAttribute('autocomplete', 'off'); input.removeAttribute('list');
+  const show = () => {
+    const q = input.value.trim().toLowerCase(), qc = compact(q), st = stats(), c = st.cnt[kind];
+    let items = Object.keys(c);
+    if (q) items = items.filter(x => kind === 'vehicle' ? compact(x).includes(qc) : x.toLowerCase().split(/\s+/).some(w => w.startsWith(q)) || x.toLowerCase().includes(q));
+    items = items.filter(x => x.toLowerCase() !== q).sort((a, b) => c[b] - c[a]).slice(0, 6);
+    box.innerHTML = items.map(x => '<button type="button" data-v="' + esc(x) + '"><b>' + esc(x) + '</b><small>' +
+      (kind === 'vehicle' && st.v[x] ? esc(top(st.v[x].party)) : c[x] ? c[x] + '×' : '') + '</small></button>').join('');
+    box.hidden = !items.length;
+  };
+  input.addEventListener('input', show); input.addEventListener('focus', show);
+  input.addEventListener('blur', () => setTimeout(() => box.hidden = true, 180));
+  box.addEventListener('pointerdown', e => e.preventDefault());
+  box.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    input.value = b.dataset.v; box.hidden = true; delete input.dataset.auto;
+    input.dispatchEvent(new Event('change')); onPick && onPick(b.dataset.v);
+  });
+}
+// a known vehicle fills its most used party / driver (only empty or earlier auto-filled boxes)
+function autoFill(vehicle, fields) {
+  const x = stats().v[vno(vehicle)]; if (!x) return [];
+  const done = [];
+  Object.keys(fields).forEach(f => {
+    const el = fields[f], val = top(x[f]); if (!el || !val) return;
+    if (el.value.trim() && el.dataset.auto !== '1') return;
+    el.value = val; el.dataset.auto = '1'; el.classList.remove('af'); void el.offsetWidth; el.classList.add('af'); done.push(f);
+  });
+  return done;
+}
+function watchVehicle(input, fields) {
+  Object.values(fields).forEach(el => el && el.addEventListener('input', () => delete el.dataset.auto));
+  input.addEventListener('change', () => { input.value = vno(input.value); if (autoFill(input.value, fields).length) toast(t('Filled from history')); });
+}
+
+/* ---------- voice quick-add: speak once, boxes get filled ---------- */
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+const NUMW = { zero: '0', oh: '0', one: '1', two: '2', three: '3', four: '4', five: '5', six: '6', seven: '7', eight: '8', nine: '9', ten: '10' };
+const SYN = { dhaan: 'dhan', dhanya: 'dhan', chaawal: 'chawal', chaval: 'chawal', chawl: 'chawal', bhoosi: 'bhusi', bhusa: 'bhusi', bhoosa: 'bhusi', godown: 'godam', gowdown: 'godam', tear: 'tare', boriya: 'bori', bora: 'bori', bore: 'bori', bags: 'bag', katta: 'bag', kattha: 'bag' };
+const GENERIC = new Set(['traders', 'trader', 'trading', 'co', 'company', 'rice', 'mill', 'mills', 'agro', 'foods', 'food', 'enterprises', 'enterprise', 'shree', 'shri', 'sri', 'and', 'the', 'pvt', 'ltd', 'industries', 'samiti', 'kisan', 'mart', 'godam']);
+const STOPW = ['party', 'driver', 'vehicle', 'gaadi', 'gadi', 'truck', 'from', 'to', 'se', 'tak', 'bag', 'bori', 'quintal', 'quintals', 'qtl', 'kg', 'gross', 'tare', 'bhari', 'khali', 'voucher', 'godam', 'stack', 'remarks', 'remark', 'aavak', 'jaavak', 'inward', 'outward', 'in', 'out', 'sale', 'consumption', 'and', 'name'];
+function vnorm(s) {
+  s = ' ' + String(s).toLowerCase() + ' ';
+  while (/(\d),(\d)/.test(s)) s = s.replace(/(\d),(\d)/g, '$1$2');
+  s = s.replace(/[^a-z0-9.ऀ-ॿ]+/g, ' ').replace(/(\D)\.|\.(\D)/g, '$1 $2');
+  s = s.split(' ').map(w => NUMW[w] || SYN[w] || w).join(' ');
+  s = s.replace(/\b(double|triple) (\d)/g, (m, k, d) => d.repeat(k === 'double' ? 2 : 3));
+  return ' ' + s.replace(/\s+/g, ' ').trim() + ' ';
+}
+const has = (s, words) => words.some(w => s.includes(' ' + w + ' '));
+const firstAt = (s, words) => Math.min(...words.map(w => { const i = s.indexOf(' ' + w + ' '); return i < 0 ? 1e9 : i; }));
+const title = s => s.replace(/\b[a-z]/g, c => c.toUpperCase());
+function findVehicle(s, known) {
+  const c = s.replace(/[^a-z0-9]/g, '');
+  const k = known.map(v => [v, compact(v)]).filter(x => x[1].length >= 6).sort((a, b) => b[1].length - a[1].length).find(x => c.includes(x[1]));
+  if (k) return k[0];
+  const m = c.match(/([a-z]{2})(\d{1,2})([a-z]{1,3})(\d{3,4})/);
+  return m ? (m[1] + ' ' + m[2].padStart(2, '0') + ' ' + m[3] + ' ' + m[4]).toUpperCase() : '';
+}
+function findKnown(s, list, loose) { // best list item whose words are heard
+  let best = '', score = 0;
+  list.forEach(item => {
+    const words = item.toLowerCase().split(/[^a-z0-9ऀ-ॿ]+/).map(w => SYN[w] || w).filter(w => w.length > 1 || /\d/.test(w));
+    if (!words.length) return;
+    const hit = words.filter(w => s.includes(' ' + w + ' '));
+    if (!hit.length || (!loose && !hit.some(w => !GENERIC.has(w)))) return;
+    const sc = hit.length / words.length + hit.length * 0.01;
+    if (sc > score && (loose || sc >= 0.5)) { score = sc; best = item; }
+  });
+  return best;
+}
+function after(s, keys, max, extraStop) {
+  const i = firstAt(s, keys); if (i >= 1e9) return '';
+  const rest = s.slice(i + 1).split(' ').slice(1), out = [];
+  for (const w of rest) { if (!w || /\d/.test(w) || STOPW.includes(w) || (extraStop && extraStop.has(w)) || out.length >= max) break; out.push(w); }
+  return out.join(' ');
+}
+const numBefore = (s, units) => { const m = s.match(new RegExp(' (\\d+(?:\\.\\d+)?) (?:' + units.join('|') + ') ')); return m ? +m[1] : null; };
+const numAfter = (s, keys) => { const m = s.match(new RegExp(' (?:' + keys.join('|') + ') (?:weight |wajan |vajan |is )?(\\d+(?:\\.\\d+)?) ')); return m ? +m[1] : null; };
+// pulls every field it can hear; pages decide which ones they use
+function parseVoice(text) {
+  const s = vnorm(text), st = stats(), m = db.masters, out = {};
+  const geneWords = new Set(); m.genes.forEach(g => g.toLowerCase().split(/[^a-z]+/).forEach(w => w.length > 2 && geneWords.add(SYN[w] || w)));
+  out.vehicle = findVehicle(s, Object.keys(st.cnt.vehicle));
+  out.gene = findKnown(s, m.genes, true);
+  out.bags = numBefore(s, ['bag', 'bori', 'packet', 'pack']) ?? numAfter(s, ['bag', 'bori']);
+  out.weight = numBefore(s, ['quintal', 'quintals', 'qtl', 'kwintal', 'kuintal', 'kintal']);
+  out.gross = numAfter(s, ['gross', 'bhari', 'loaded', 'full']);
+  out.tare = numAfter(s, ['tare', 'khali', 'empty']);
+  const vm = s.match(/ (?:voucher|parchi|slip) (?:no |number )?([a-z]{0,3} ?\d+) /); if (vm) out.voucher = vm[1].replace(' ', '').toUpperCase();
+  let drv = after(s, ['driver', 'chalak', 'drivar'], 3, geneWords);
+  if (drv) out.driver = findKnown(' ' + drv + ' ', Object.keys(st.cnt.driver), false) || title(drv);
+  const pty = after(s, ['party', 'parti', 'firm'], 5, geneWords);
+  const rest = drv ? s.replace(' ' + drv + ' ', ' ') : s;
+  out.party = (pty && findKnown(' ' + pty + ' ', Object.keys(st.cnt.party))) || findKnown(rest, Object.keys(st.cnt.party)) || (pty ? title(pty) : '');
+  const places = Object.keys(st.cnt.place);
+  places.forEach(p => { const pl = ' ' + p.toLowerCase() + ' '; let i = s.indexOf(pl);
+    while (i >= 0) { const nx = s.slice(i + pl.length).split(' ')[0], pv = s.slice(0, i).trim().split(' ').pop();
+      if (nx === 'se' || pv === 'from') out.from = p; else if (nx === 'tak' || nx === 'ko' || pv === 'to') out.to = p;
+      i = s.indexOf(pl, i + 1); } });
+  if (!out.from) { const f = after(s, ['from'], 2, geneWords); if (f) out.from = title(f); }
+  if (!out.to) { const f = after(s, ['to'], 2, geneWords); if (f) out.to = title(f); }
+  const gd = findKnown(s, (m.godams || []).map(g => g.name)); if (gd) out.godam = gd;
+  const sm = s.match(/ stack ([a-z0-9]+) /);
+  if (sm) { const g = (m.godams || []).find(x => x.name === (out.godam || '')) || (m.godams || []).find(x => x.stacks.some(y => y.toLowerCase().split(' ').pop() === sm[1]));
+    const sk = g && g.stacks.find(y => y.toLowerCase().split(' ').pop() === sm[1] || y.toLowerCase() === sm[1]); if (sk) { out.stack = sk; if (!out.godam) out.godam = g.name; } }
+  const IN = ['aavak', 'avak', 'awak', 'aawak', 'aavaak', 'inward', 'in', 'entry', 'andar', 'aaya', 'aya', 'received', 'receive'];
+  const OUT = ['jaavak', 'javak', 'jawak', 'jaawak', 'jaavaak', 'outward', 'out', 'exit', 'bahar', 'gaya', 'dispatch'];
+  const iIn = firstAt(s, IN), iOut = firstAt(s, OUT);
+  if (iIn < 1e9 || iOut < 1e9) out.dir = iIn < iOut ? 'In' : 'Out';
+  if (has(s, ['sale', 'sold', 'sell', 'bikri', 'becha', 'bechi'])) { out.dir = 'Out'; out.outType = 'Sale'; }
+  if (has(s, ['consumption', 'khapat', 'milling', 'wip', 'consume'])) { out.dir = 'Out'; out.outType = 'Consumption'; }
+  const rm = s.match(/ (?:remark|remarks|note|tippani) (.+) $/); if (rm) out.remarks = rm[1].trim();
+  Object.keys(out).forEach(k => { if (out[k] === '' || out[k] == null) delete out[k]; });
+  return out;
+}
+// mic bar at the top of a form; onFill(fields) returns the labels it filled
+function micBar(el, example, onFill) {
+  el = typeof el === 'string' ? $(el) : el;
+  if (!SR) { el.hidden = true; return; }
+  el.className = 'micbar';
+  el.innerHTML = '<button type="button" class="mic"><span class="mi">🎤</span><span class="ml">' + t('Speak to fill') + '</span></button><div class="mt m">' + t('e.g.') + ' “' + esc(example) + '”</div><div class="filled"></div>';
+  const btn = $('.mic', el), mt = $('.mt', el), fl = $('.filled', el);
+  let rec = null, text = '';
+  btn.onclick = () => {
+    if (rec) { rec.stop(); return; }
+    rec = new SR(); rec.lang = 'en-IN'; rec.interimResults = true; rec.maxAlternatives = 1; text = '';
+    btn.classList.add('on'); $('.ml', el).textContent = t('Listening… tap to stop'); fl.innerHTML = '';
+    rec.onresult = ev => { text = [...ev.results].map(r => r[0].transcript).join(' '); mt.innerHTML = '<i>' + esc(text) + '</i>'; };
+    rec.onerror = ev => { if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') toast(t('Allow microphone access for Millflow')); };
+    rec.onend = () => {
+      rec = null; btn.classList.remove('on'); $('.ml', el).textContent = t('Speak to fill');
+      if (!text.trim()) return;
+      const got = onFill(parseVoice(text)) || [];
+      if (!got.length) { toast(t('Could not understand, please try again')); return; }
+      fl.innerHTML = got.map(g => '<span class="tag">✓ ' + esc(t(g)) + '</span>').join('');
+      toast(t('Check the details and tap Save'));
+    };
+    try { rec.start(); } catch (e) { rec = null; btn.classList.remove('on'); }
+  };
+}
+// helper for pages: put a heard value into a box and flash it
+function put(el, v) { if (v == null || v === '' || !el) return false; el.value = v; delete el.dataset.auto; el.classList.remove('af'); void el.offsetWidth; el.classList.add('af'); return true; }
+
 /* ---------- register columns (records, detail, export) ---------- */
 const COLS = {
   gate: [['ts', 'Date & time', 'dt'], ['type', 'In/Out', 'tr'], ['vehicle', 'Vehicle'], ['party', 'Party'], ['driver', 'Driver'], ['gene', 'Gene'], ['bags', 'Bags', 'n'], ['by', 'By']],
@@ -574,10 +757,9 @@ function init(role, onData) {
   document.body.insertAdjacentHTML('afterbegin',
     '<header class="top">' + (back ? '<a class="ibtn" href="admin.html" aria-label="Back to admin">‹</a>' : '<img src="images/icon-192.png" alt="">') +
     '<h1>' + t(ROLES[role].label) + '<small>Millflow · ' + esc(s.name) + '</small></h1><span class="dot" id="mfDot"></span>' +
-    '<button class="ibtn lang" id="mfLang" aria-label="Language">' + (lang() === 'hi' ? 'EN' : 'हिं') + '</button>' +
     '<button class="ibtn" id="mfMenu" aria-label="Menu">☰</button></header>' +
     '<div class="shade" id="mfShade"></div><div class="sheet" id="mfSheet"></div>');
-  $('#mfMenu').onclick = openMenu; $('#mfShade').onclick = closeSheet; $('#mfLang').onclick = toggleLang;
+  $('#mfMenu').onclick = openMenu; $('#mfShade').onclick = closeSheet;
   applyLang();
   if (onData) listeners.push(onData);
   setDot(); showInstall(); checkUpdate();
@@ -615,6 +797,7 @@ window.MF = {
   VERSION, ROLES, COLS, MILL, demo: !SCRIPT_URL, $, esc, t, lang, toggleLang, applyLang, dayKey, fmtD, fmtT, fmtDT, num, fmtN, vno, uid, toast, live, cell,
   session, page, login, logout, init, sync, add, cancel, canCancel, setMasters, saveUser, resetDemo, detail, slip, openSheet, closeSheet,
   rows: k => db[k], masters: () => db.masters, users: () => db.users,
-  uniq, fill, options, geneOptions, stock, inside, seg, clock, install, photoPicker, showPhotos, refs
+  uniq, fill, options, geneOptions, stock, inside, seg, clock, install, photoPicker, showPhotos, refs,
+  suggest, watchVehicle, micBar, parseVoice, put
 };
 })();

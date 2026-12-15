@@ -13,14 +13,15 @@
 <body>
 <main>
   <div class="card">
+    <div id="mic"></div>
     <div class="seg" id="type"><button data-v="Aavak" class="on" data-t>Aavak · In</button><button data-v="Jaavak" data-t>Jaavak · Out</button></div>
     <div id="insideBox" hidden><label data-t>Vehicles inside — tap to fill</label><div class="chips" id="inside"></div></div>
     <label for="vehicle" data-t>Vehicle number</label>
-    <input id="vehicle" list="dlV" autocapitalize="characters" placeholder="CG04 AB 1234" enterkeyhint="next">
+    <input id="vehicle" autocapitalize="characters" placeholder="CG04 AB 1234" enterkeyhint="next">
     <label for="party" data-t>Party name</label>
-    <input id="party" list="dlP" enterkeyhint="next">
+    <input id="party" enterkeyhint="next">
     <label for="driver" data-t>Driver name</label>
-    <input id="driver" list="dlD" enterkeyhint="next">
+    <input id="driver" enterkeyhint="next">
     <div class="grid">
       <div><label for="gene" data-t>Gene type</label><select id="gene"></select></div>
       <div><label for="bags" data-t>Quantity (bags)</label><input id="bags" type="number" inputmode="numeric" min="0" placeholder="0" enterkeyhint="done"></div>
@@ -40,14 +41,30 @@ if (S) {
   const type = MF.seg($('#type'), () => { label(); render(); });
   const label = () => $('#save').textContent = t('Save ' + type.get());
   label(); MF.clock($('#clock'));
-  $('#vehicle').addEventListener('blur', e => e.target.value = MF.vno(e.target.value));
+  MF.suggest($('#vehicle'), 'vehicle'); MF.suggest($('#party'), 'party'); MF.suggest($('#driver'), 'driver');
+  MF.watchVehicle($('#vehicle'), { party: $('#party'), driver: $('#driver') });
+  $('#vehicle').addEventListener('change', () => { // going out: copy details from its Aavak entry
+    if (type.get() !== 'Jaavak') return;
+    const r = MF.inside().find(x => MF.vno(x.vehicle) === MF.vno($('#vehicle').value)); if (!r) return;
+    if (!$('#party').value || $('#party').dataset.auto) MF.put($('#party'), r.party);
+    if (!$('#driver').value || $('#driver').dataset.auto) MF.put($('#driver'), r.driver);
+    if (!$('#gene').value) $('#gene').value = r.gene;
+  });
+  MF.micBar('#mic', 'Aavak CG04 AB 1234, party Shree Ram Traders, driver Rakesh, dhan 300 bori', f => {
+    const got = [];
+    if (f.dir) { type.set(f.dir === 'In' ? 'Aavak' : 'Jaavak'); label(); render(); got.push(type.get()); }
+    if (MF.put($('#vehicle'), f.vehicle)) got.push('Vehicle');
+    if (MF.put($('#party'), f.party)) got.push('Party');
+    if (MF.put($('#driver'), f.driver)) got.push('Driver');
+    if (f.gene) { $('#gene').value = f.gene; got.push('Gene'); }
+    if (MF.put($('#bags'), f.bags)) got.push('Bags');
+    if (f.vehicle) $('#vehicle').dispatchEvent(new Event('change'));
+    return got;
+  });
   let rows = [];
 
   function render() {
     MF.geneOptions($('#gene'));
-    MF.fill('dlV', MF.uniq('gate', 'vehicle'));
-    MF.fill('dlP', MF.uniq('gate', 'party', MF.masters().parties));
-    MF.fill('dlD', MF.uniq('gate', 'driver'));
     const ins = MF.inside();
     $('#insideBox').hidden = type.get() !== 'Jaavak' || !ins.length;
     $('#inside').innerHTML = ins.map((r, i) => '<button class="chip go" data-i="' + i + '">' + esc(r.vehicle) + ' <span class="m">' + MF.fmtT(r.ts) + '</span></button>').join('');
